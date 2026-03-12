@@ -1,0 +1,186 @@
+import hashlib
+from itertools import combinations, product
+
+def generate_date_variations():
+    """Generate all variations of the two dates mentioned in the assignment"""
+    date_variations = set()
+    
+    # Date 1: 2 January, 1980
+    for day in ["2", "02"]:
+        for month_num in ["1", "01"]:
+            for month_str in ["jan", "january", "January"]:
+                for year in ["1980", "80", "80", "'80"]:
+                    # All combinations with different separators
+                    formats = [
+                        f"{day}{month_num}{year}",
+                        f"{month_num}{day}{year}",
+                        f"{day}/{month_num}/{year}",
+                        f"{month_num}/{day}/{year}",
+                        f"{year}/{month_num}/{day}",
+                        f"{year}-{month_num}-{day}",
+                        f"{day}-{month_num}-{year}",
+                        f"{day} {month_num} {year}",
+                        f"{day} {month_str} {year}",
+                        f"{month_str} {day} {year}",
+                        f"{month_str} {day}, {year}",
+                        f"{year}{month_num}{day}",
+                    ]
+                    date_variations.update(formats)
+    
+    # Date 2: 29 December, 1981
+    for month_num in ["12"]:
+        for month_str in ["dec", "december", "December"]:
+            for year in ["1981", "81", "'81"]:
+                formats = [
+                    f"29{month_num}{year}",
+                    f"{month_num}29{year}",
+                    f"29/{month_num}/{year}",
+                    f"{month_num}/29/{year}",
+                    f"{year}/{month_num}/29",
+                    f"{year}-{month_num}-29",
+                    f"29-{month_num}-{year}",
+                    f"29 {month_num} {year}",
+                    f"29 {month_str} {year}",
+                    f"{month_str} 29 {year}",
+                    f"{month_str} 29, {year}",
+                    f"{year}{month_num}29",
+                ]
+                date_variations.update(formats)
+    
+    return list(date_variations)
+
+def generate_personalised_dictionary():
+    """
+    Generate comprehensive personalised dictionary from user's personal information.
+    This is the core of the personalised dictionary attack.
+    """
+    dictionary = set()
+    
+    # Personal information
+    personal_data = {
+        "names": {
+            "first": ["Marie", "Jean", "Jvaist", "Eltrofor"],
+            "last": ["Curie", "Neoskour", "Fairecourir"],
+        },
+        "identifiers": ["laplusbelle"],  # username
+        "pet": ["Woof"],
+        "employer": ["UKC"],
+        "location": ["Canterbury"],
+    }
+    
+    # Flatten all words
+    all_words = []
+    for category_data in personal_data.values():
+        if isinstance(category_data, list):
+            all_words.extend(category_data)
+        elif isinstance(category_data, dict):
+            for sublist in category_data.values():
+                all_words.extend(sublist)
+    
+    # Generate date variations
+    date_varieties = generate_date_variations()
+    
+    # 1. Single words with case variations
+    for word in all_words:
+        for case_var in [word, word.lower(), word.capitalize()]:
+            dictionary.add(case_var)
+            
+            # 2. Word + date combinations (with and without spaces)
+            for date_var in date_varieties:
+                dictionary.add(f"{case_var}{date_var}")
+                dictionary.add(f"{case_var} {date_var}")
+                dictionary.add(f"{date_var}{case_var}")
+                dictionary.add(f"{date_var} {case_var}")
+                # With special separators
+                dictionary.add(f"{case_var}-{date_var}")
+                dictionary.add(f"{case_var}_{date_var}")
+    
+    # 3. Multi-word combinations (first name + last name)
+    first_names = personal_data["names"]["first"]
+    last_names = personal_data["names"]["last"]
+    for fname in first_names:
+        for lname in last_names:
+            for fname_case in [fname.lower(), fname]:
+                for lname_case in [lname.lower(), lname]:
+                    dictionary.add(f"{fname_case}{lname_case}")
+                    dictionary.add(f"{fname_case} {lname_case}")
+                    dictionary.add(f"{lname_case}{fname_case}")
+                    
+                    # Add with dates
+                    for date_var in date_varieties[:10]:  # Limit to avoid explosion
+                        dictionary.add(f"{fname_case} {lname_case} {date_var}")
+    
+    # 4. Commonly observed patterns
+    pets = personal_data["pet"]
+    for pet in pets:
+        for year in ["1980", "80", "1981", "81"]:
+            for sep in ["", " ", "-"]:
+                dictionary.add(f"{pet}{sep}{year}")
+                dictionary.add(f"{pet.lower()}{sep}{year}")
+    
+    return dictionary
+
+def crack_password(hash_value, salt_value):
+    """
+    Perform personalised dictionary attack.
+    
+    Args:
+        hash_value: Target SHA256 hash to crack
+        salt_value: Salt used in password hashing
+    
+    Returns:
+        Tuple of (password, salt_order) if found, else None
+    """
+    # Generate personalised dictionary
+    dictionary = generate_personalised_dictionary()
+    
+    print(f"Generated personalised dictionary with {len(dictionary)} candidates")
+    print(f"Target hash: {hash_value}")
+    print(f"Salt: {salt_value}")
+    print(f"\nCommencing password cracking...\n")
+    
+    tested_count = 0
+    salt_orders = [
+        ("password + salt", lambda p, s: p + s),
+        ("salt + password", lambda p, s: s + p),
+    ]
+    
+    for password in dictionary:
+        tested_count += 1
+        
+        # Progress indicator
+        if tested_count % 5000 == 0:
+            print(f"  Progress: {tested_count} candidates tested...")
+        
+        # Try both salt orders (front and back)
+        for order_name, salt_func in salt_orders:
+            combined = salt_func(password, salt_value)
+            guess_hash = hashlib.sha256(combined.encode()).hexdigest()
+            
+            if guess_hash == hash_value:
+                return password, order_name
+    
+    return None, None
+
+# Main execution
+if __name__ == "__main__":
+    target_hash = "3281e6de7fa3c6fd6d6c8098347aeb06bd35b0f74b96f173c7b2d28135e14d45"
+    salt = "5UA@/Mw^%He]SBaU"
+    
+    result_password, salt_order = crack_password(target_hash, salt)
+    
+    print("\n" + "="*70)
+    if result_password:
+        print(f"✓ PASSWORD CRACKED!")
+        print(f"  Password: '{result_password}'")
+        print(f"  Salt order: {salt_order}")
+        print(f"  Verification: sha256('{result_password}' + salt) = {target_hash}")
+    else:
+        print("✗ Password not found in generated dictionary.")
+        print("\nPossible causes:")
+        print("  1. The hash or salt values may contain transcription errors")
+        print("  2. The password format may differ from expected combinations")
+        print("  3. The password may not derive solely from provided personal data")
+        print("\nSuggestion: Verify the hash and salt values from the original source")
+    print("="*70)
+
